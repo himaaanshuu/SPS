@@ -2,36 +2,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, AlertTriangle, ArrowRight, RotateCcw } from "lucide-react";
 import { api } from "../services/api";
-import { store, StatusChip, SignalBar, BulletList } from "../components/ui";
+import { store, StatusChip } from "../components/ui";
 import { DEFAULT_PROFILE, type PredictResult, type StudentProfile } from "../types";
 import "./Predict.css";
 
-const STEPS = ["Analyzing academic profile…", "Evaluating technical signals…", "Running fuzzy inference…", "Running neural model…", "Calculating placement probability…", "Preparing recommendations…"];
-
-const SECTIONS: { title: string; hint: string; fields: { key: keyof StudentProfile; label: string; min: number; max: number; help: string; slider?: boolean }[] }[] = [
-  { title: "Academic", hint: "Grades and backlog record — the strongest baseline signal.", fields: [
-    { key: "cgpa", label: "CGPA", min: 0, max: 10, help: "0–10 scale", slider: true },
-    { key: "tenth_pct", label: "10th %", min: 0, max: 100, help: "Board percentage" },
-    { key: "twelfth_pct", label: "12th %", min: 0, max: 100, help: "Board percentage" },
-    { key: "backlogs", label: "Backlogs", min: 0, max: 15, help: "Active backlogs; most recruiters require 0" },
-  ]},
-  { title: "Technical", hint: "Coding ability and proof of work.", fields: [
-    { key: "coding_score", label: "Coding score", min: 0, max: 100, help: "Judge / coursework average", slider: true },
-    { key: "dsa_proficiency", label: "DSA proficiency", min: 0, max: 100, help: "Data structures & algorithms", slider: true },
-    { key: "projects", label: "Projects", min: 0, max: 20, help: "Completed, demonstrable projects" },
-    { key: "certifications", label: "Certifications", min: 0, max: 20, help: "Technical certifications" },
-  ]},
-  { title: "Aptitude", hint: "Placement-test readiness.", fields: [
-    { key: "quant_aptitude", label: "Quantitative", min: 0, max: 100, help: "Maths / speed", slider: true },
-    { key: "logical_reasoning", label: "Logical reasoning", min: 0, max: 100, help: "Patterns / puzzles", slider: true },
-    { key: "verbal_ability", label: "Verbal ability", min: 0, max: 100, help: "English / comprehension", slider: true },
-  ]},
-  { title: "Professional", hint: "How you show up in interviews and teams.", fields: [
-    { key: "communication", label: "Communication", min: 0, max: 100, help: "Spoken + written", slider: true },
-    { key: "internship_months", label: "Internship months", min: 0, max: 36, help: "Total experience" },
-    { key: "interview_readiness", label: "Interview readiness", min: 0, max: 100, help: "Mock interview level", slider: true },
-    { key: "extracurricular", label: "Extracurricular", min: 0, max: 100, help: "Clubs, leadership, OSS", slider: true },
-  ]},
+const STEPS = [
+  "Analyzing academic trajectory & SGPA trend…",
+  "Evaluating coding platform activity & consistency…",
+  "Assessing 13-skill competency gaps…",
+  "Running Mamdani fuzzy inference & linguistic rule activation…",
+  "Running Multi-Layer Perceptron (ANN 32-16-8) neural model…",
+  "Calculating neuro-fuzzy placement readiness & risk index…",
+  "Generating personalized time-aware preparation roadmap…",
 ];
 
 export function validate(p: StudentProfile): Record<string, string> {
@@ -43,10 +25,20 @@ export function validate(p: StudentProfile): Record<string, string> {
   range("cgpa", 0, 10, "CGPA must be between 0 and 10.");
   range("tenth_pct", 0, 100, "Must be 0–100.");
   range("twelfth_pct", 0, 100, "Must be 0–100.");
-  range("backlogs", 0, 15, "Backlogs can't be negative.");
-  (["coding_score","dsa_proficiency","quant_aptitude","logical_reasoning","verbal_ability","communication","interview_readiness","extracurricular"] as const)
-    .forEach((k) => range(k, 0, 100, "Must be 0–100."));
-  range("projects", 0, 20, "Project count looks off (0–20).");
+  range("backlogs", 0, 15, "Backlogs cannot be negative.");
+  (
+    [
+      "coding_score",
+      "dsa_proficiency",
+      "quant_aptitude",
+      "logical_reasoning",
+      "verbal_ability",
+      "communication",
+      "interview_readiness",
+      "extracurricular",
+    ] as const
+  ).forEach((k) => range(k, 0, 100, "Must be 0–100."));
+  range("projects", 0, 20, "Project count must be 0–20.");
   range("internship_months", 0, 36, "0–36 months.");
   return e;
 }
@@ -54,147 +46,356 @@ export function validate(p: StudentProfile): Record<string, string> {
 export default function Predict() {
   const nav = useNavigate();
   const [form, setForm] = useState<StudentProfile>(() => store.loadProfile(DEFAULT_PROFILE));
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<"idle" | "running" | "done" | "error">("idle");
   const [stepIdx, setStepIdx] = useState(0);
   const [result, setResult] = useState<PredictResult | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const set = (k: keyof StudentProfile, v: number) => setForm((f) => ({ ...f, [k]: v }));
 
   async function run() {
     const errs = validate(form);
-    setErrors(errs);
-    if (Object.keys(errs).length) { setPhase("error"); return; }
-    setPhase("running"); setStepIdx(0);
+    if (Object.keys(errs).length) {
+      setErrorMessage("Some profile values are outside the accepted ranges. Correct them before running the analysis.");
+      setPhase("error");
+      return;
+    }
+    setErrorMessage("");
+    setPhase("running");
+    setStepIdx(0);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (let i = 0; i < STEPS.length; i++) {
       setStepIdx(i);
-      if (!reduced) await new Promise((r) => setTimeout(r, 420));
+      if (!reduced) await new Promise((r) => setTimeout(r, 450));
     }
     try {
       store.saveProfile(form);
       const r = await api.predict(form);
-      setResult(r); store.saveResult(r); setPhase("done");
-    } catch {
+      setResult(r);
+      store.saveResult(r);
+      setPhase("done");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "The prediction service could not complete this analysis.");
       setPhase("error");
     }
   }
 
   return (
-    <div className="page">
-      <div className="kicker-row rise"><span className="kicker-rule" /><span className="tech-label">placement prediction · 15 signals · neuro-fuzzy</span></div>
-      <h1 className="display rise rise-1" style={{ fontSize: "clamp(30px,4vw,48px)", margin: "0 0 6px" }}>Placement Analysis</h1>
-      <p className="rise rise-1" style={{ color: "var(--ink-2)", marginTop: 0 }}>Fill each section honestly — the fuzzy engine reads partial truths, not just cutoffs.</p>
+    <div className="page" style={{ maxWidth: 1040 }}>
+      <div className="kicker-row rise">
+        <span className="kicker-rule" />
+        <span className="tech-label">PlacementIQ Inference Engine · Neuro-Fuzzy Soft Computing</span>
+      </div>
 
-      {phase === "running" ? (
+      <h1 className="display rise rise-1" style={{ fontSize: "clamp(30px, 4vw, 48px)", margin: "0 0 6px" }}>
+        Intelligent Placement Analysis
+      </h1>
+      <p className="rise rise-1" style={{ color: "var(--ink-2)", marginTop: 0 }}>
+        The system evaluates continuous multi-dimensional signals using Mamdani fuzzy sets and neural network classification.
+      </p>
+
+      {/* Multi-stage Intelligent Analysis Visualizer */}
+      {phase === "running" && (
         <section className="panel panel-pad rise" style={{ marginTop: 24 }} aria-live="polite">
-          <div className="tech-label">inference pipeline</div>
+          <div className="tech-label" style={{ color: "var(--action)", marginBottom: 12 }}>
+            Soft Computing Pipeline Execution
+          </div>
           <div className="steps">
             {STEPS.map((s, i) => (
               <div key={s} className={`step ${i < stepIdx ? "done" : i === stepIdx ? "active" : ""}`}>
-                <span className="step-dot" />{s}
+                <span className="step-dot" />
+                {s}
               </div>
             ))}
           </div>
-          <div className="meter" style={{ marginTop: 18 }}><i style={{ width: `${((stepIdx + 1) / STEPS.length) * 100}%` }} /></div>
+          <div className="meter" style={{ marginTop: 20 }}>
+            <i style={{ width: `${((stepIdx + 1) / STEPS.length) * 100}%` }} />
+          </div>
         </section>
-      ) : result && phase === "done" ? (
-        <section className="rise">
-          <div className="grid-2" style={{ marginTop: 24 }}>
-            <div className="panel panel-pad">
-              <div className="tech-label">placement probability</div>
-              <div className="metric-xl">{result.placement_probability.toFixed(1)}<span style={{ fontSize: "0.35em" }}>%</span></div>
-              <div style={{ margin: "12px 0" }}><StatusChip status={result.placement_status} /></div>
-              <div className="tech-label">confidence: {result.confidence} · readiness {result.readiness_score.toFixed(0)}/100 · {result.readiness_band}</div>
-              <div className="tech-label" style={{ marginTop: 6 }}>model: {result.model_used}</div>
-            </div>
-            <div className="panel panel-pad">
-              <div className="tech-label">readiness breakdown</div>
-              <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
-                {Object.entries(result.breakdown).map(([k, v]) => <SignalBar key={k} label={k} value={v} />)}
+      )}
+
+      {/* Input Configuration Form */}
+      {phase !== "running" && phase !== "done" && (
+        <div style={{ display: "grid", gap: 24, marginTop: 24 }} className="rise rise-2">
+          {errorMessage && <p role="alert" style={{ color: "#f87171" }}>{errorMessage}</p>}
+          {/* Section 1: Academic Trajectory */}
+          <div className="panel panel-pad">
+            <h3 className="display" style={{ fontSize: 20, margin: "0 0 4px" }}>1. Academic Standing</h3>
+            <p style={{ color: "var(--ink-2)", fontSize: 13, margin: "0 0 16px" }}>
+              Baseline signals including active backlogs and board examinations.
+            </p>
+            <div className="grid-2">
+              <div>
+                <label className="tech-label">CGPA: {form.cgpa.toFixed(2)}</label>
+                <input
+                  type="range"
+                  min="4.0"
+                  max="10.0"
+                  step="0.05"
+                  value={form.cgpa}
+                  onChange={(e) => set("cgpa", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">Active Backlogs: {form.backlogs}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  className="input-text"
+                  value={form.backlogs}
+                  onChange={(e) => set("backlogs", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">10th Board (%): {form.tenth_pct}</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  className="input-text"
+                  value={form.tenth_pct}
+                  onChange={(e) => set("tenth_pct", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">12th Board (%): {form.twelfth_pct}</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  className="input-text"
+                  value={form.twelfth_pct}
+                  onChange={(e) => set("twelfth_pct", Number(e.target.value))}
+                />
               </div>
             </div>
           </div>
-          <div className="grid-3" style={{ marginTop: 20 }}>
-            <div className="panel panel-pad"><h3 className="display" style={{ marginTop: 0, display: "flex", gap: 8, alignItems: "center" }}><CheckCircle2 size={18} /> Why this prediction?</h3><BulletList items={result.strengths} tone="good" /></div>
-            <div className="panel panel-pad"><h3 className="display" style={{ marginTop: 0, display: "flex", gap: 8, alignItems: "center" }}><AlertTriangle size={18} /> Potential concerns</h3><BulletList items={result.concerns.length ? result.concerns : ["No major concerns detected."]} tone="warn" /></div>
-            <div className="panel panel-pad"><h3 className="display" style={{ marginTop: 0 }}>Recommended actions</h3><BulletList items={result.recommendations.map((r, i) => `${i + 1}. ${r}`)} tone="action" /></div>
-          </div>
-          <FuzzyExplain result={result} />
-          <div style={{ display: "flex", gap: 12, marginTop: 20, flexWrap: "wrap" }}>
-            <button className="btn btn-ghost" onClick={() => { setPhase("idle"); setResult(null); }}><RotateCcw size={15} /> Adjust inputs</button>
-            <button className="btn btn-primary" onClick={() => nav("/skill-gap")}>Open skill-gap plan <ArrowRight size={15} /></button>
-          </div>
-        </section>
-      ) : (
-        <form className="rise rise-2" style={{ marginTop: 20 }} onSubmit={(e) => { e.preventDefault(); run(); }}>
-          {phase === "error" && Object.keys(errors).length > 0 && (
-            <div className="panel panel-pad" role="alert" style={{ borderColor: "#e79a9a", marginBottom: 18 }}>
-              <strong>Prediction couldn't be completed.</strong>
-              <div style={{ color: "var(--ink-2)", fontSize: 14 }}>Check the highlighted inputs and try again.</div>
-            </div>
-          )}
-          {SECTIONS.map((s, si) => (
-            <section key={s.title} className="panel panel-pad form-section-block">
-              <div style={{ display: "flex", gap: 12, alignItems: "baseline" }}>
-                <span className="mono" style={{ color: "var(--action)", fontWeight: 800 }}>0{si + 1}</span>
-                <h3 className="display" style={{ margin: 0 }}>{s.title}</h3>
+
+          {/* Section 2: Technical Skills */}
+          <div className="panel panel-pad">
+            <h3 className="display" style={{ fontSize: 20, margin: "0 0 4px" }}>2. Technical Competency</h3>
+            <p style={{ color: "var(--ink-2)", fontSize: 13, margin: "0 0 16px" }}>
+              DSA proficiency, software engineering projects, and certifications.
+            </p>
+            <div className="grid-2">
+              <div>
+                <label className="tech-label">DSA Proficiency Score: {form.dsa_proficiency}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={form.dsa_proficiency}
+                  onChange={(e) => set("dsa_proficiency", Number(e.target.value))}
+                />
               </div>
-              <p style={{ color: "var(--ink-3)", fontSize: 13, margin: "6px 0 16px" }}>{s.hint}</p>
-              <div className="form-grid">
-                {s.fields.map((f) => (
-                  <div className="field" key={f.key}>
-                    <label htmlFor={`f-${f.key}`}>{f.label}</label>
-                    {f.slider ? (
-                      <input id={`f-${f.key}`} className="slider" type="range" min={f.min} max={f.max} step={f.key === "cgpa" ? 0.1 : 1}
-                        value={Number(form[f.key])} onChange={(e) => set(f.key, Number(e.target.value))} aria-describedby={`h-${f.key}`} />
-                    ) : null}
-                    <input id={`f-${f.key}`} className="input" type="number" min={f.min} max={f.max} step={f.key === "cgpa" ? 0.1 : 1}
-                      value={Number(form[f.key])} onChange={(e) => set(f.key, Number(e.target.value))} aria-invalid={!!errors[f.key]} />
-                    <small id={`h-${f.key}`}>{errors[f.key] ? <span className="err">{errors[f.key]}</span> : `${f.help} · current ${form[f.key]}`}</small>
+              <div>
+                <label className="tech-label">Coding Score: {form.coding_score}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={form.coding_score}
+                  onChange={(e) => set("coding_score", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">Completed Projects: {form.projects}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="15"
+                  className="input-text"
+                  value={form.projects}
+                  onChange={(e) => set("projects", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">Certifications: {form.certifications}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  className="input-text"
+                  value={form.certifications}
+                  onChange={(e) => set("certifications", Number(e.target.value))}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Aptitude & Soft Skills */}
+          <div className="panel panel-pad">
+            <h3 className="display" style={{ fontSize: 20, margin: "0 0 4px" }}>3. Aptitude & Interview Communication</h3>
+            <p style={{ color: "var(--ink-2)", fontSize: 13, margin: "0 0 16px" }}>
+              Verbal, quantitative, and interview round behavioral preparedness.
+            </p>
+            <div className="grid-2">
+              <div>
+                <label className="tech-label">Quantitative Aptitude: {form.quant_aptitude}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={form.quant_aptitude}
+                  onChange={(e) => set("quant_aptitude", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">Communication Rating: {form.communication}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={form.communication}
+                  onChange={(e) => set("communication", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">Internship Experience (Months): {form.internship_months}</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="36"
+                  className="input-text"
+                  value={form.internship_months}
+                  onChange={(e) => set("internship_months", Number(e.target.value))}
+                />
+              </div>
+              <div>
+                <label className="tech-label">Interview Readiness: {form.interview_readiness}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={form.interview_readiness}
+                  onChange={(e) => set("interview_readiness", Number(e.target.value))}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button className="btn btn-primary" onClick={run} style={{ padding: "12px 28px", fontSize: 15 }}>
+              Analyze My Profile <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Comprehensive Results Screen */}
+      {phase === "done" && result && (
+        <div style={{ display: "grid", gap: 24, marginTop: 28 }} className="rise rise-1">
+          {/* Primary Result Headline Cards */}
+          <div className="grid-4">
+            <div className="panel panel-pad">
+              <div className="tech-label">Placement Probability</div>
+              <div className="metric-lg" style={{ color: "var(--action)", marginTop: 6 }}>
+                {result.placement_probability.toFixed(1)}%
+              </div>
+              <div style={{ marginTop: 6 }}>
+                <StatusChip status={result.placement_status} />
+              </div>
+            </div>
+
+            <div className="panel panel-pad">
+              <div className="tech-label">Placement Readiness</div>
+              <div className="metric-lg" style={{ marginTop: 6 }}>
+                {result.readiness_score.toFixed(0)} <span style={{ fontSize: 16, color: "var(--ink-3)" }}>/ 100</span>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
+                Band: <strong>{result.readiness_band}</strong>
+              </div>
+            </div>
+
+            <div className="panel panel-pad">
+              <div className="tech-label">Placement Risk</div>
+              <div className="metric-lg" style={{ marginTop: 6 }}>
+                <span className={`chip ${result.placement_risk === "LOW" ? "chip-ok" : "chip-warn"}`}>
+                  {result.placement_risk}
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 8 }}>
+                Confidence: <strong>{result.confidence}</strong>
+              </div>
+            </div>
+
+            <div className="panel panel-pad">
+              <div className="tech-label">Days Remaining</div>
+              <div className="metric-lg" style={{ marginTop: 6 }}>
+                {result.days_remaining} <span style={{ fontSize: 16, color: "var(--ink-3)" }}>days</span>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
+                Stage: <strong>{result.current_stage}</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Explainability Breakdown: Why did the system produce this prediction? */}
+          <div className="grid-2">
+            <section className="panel panel-pad">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                <CheckCircle2 size={18} color="var(--action)" />
+                <h3 className="display" style={{ fontSize: 20, margin: 0 }}>Positive Signals</h3>
+              </div>
+              <div style={{ display: "grid", gap: 8 }}>
+                {result.positive_signals.map((sig) => (
+                  <div key={sig} style={{ padding: "8px 12px", background: "rgba(59, 130, 246, 0.06)", borderRadius: 6, fontSize: 13, borderLeft: "3px solid var(--action)" }}>
+                    {sig}
                   </div>
                 ))}
               </div>
             </section>
-          ))}
-          <div style={{ display: "flex", gap: 12, marginTop: 22, position: "sticky", bottom: 76 }}>
-            <button type="submit" className="btn btn-primary" style={{ flex: 1, justifyContent: "center", padding: 16 }}>
-              Run Placement Analysis <ArrowRight size={16} />
-            </button>
+
+            <section className="panel panel-pad">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
+                <AlertTriangle size={18} color="#eab308" />
+                <h3 className="display" style={{ fontSize: 20, margin: 0 }}>Risk Signals & Primary Gaps</h3>
+              </div>
+              <div style={{ display: "grid", gap: 8 }}>
+                {result.risk_signals.map((risk) => (
+                  <div key={risk} style={{ padding: "8px 12px", background: "rgba(234, 179, 8, 0.06)", borderRadius: 6, fontSize: 13, borderLeft: "3px solid #eab308" }}>
+                    {risk}
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
-        </form>
+
+          {/* Recommended Next Actions */}
+          <section className="panel panel-pad">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <h3 className="display" style={{ fontSize: 22, margin: 0 }}>
+                Recommended Action Roadmap
+              </h3>
+              <span className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>
+                Model: {result.model_used}
+              </span>
+            </div>
+
+            <div style={{ display: "grid", gap: 10 }}>
+              {result.recommendations.map((rec, i) => (
+                <div key={rec} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: "rgba(255,255,255,0.02)", borderRadius: 6 }}>
+                  <span className="mono" style={{ color: "var(--action)", fontWeight: 700 }}>0{i + 1}</span>
+                  <span style={{ fontSize: 14 }}>{rec}</span>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
+              <button className="btn btn-ghost" onClick={() => setPhase("idle")}>
+                <RotateCcw size={15} /> Adjust Profile Values
+              </button>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button className="btn btn-ghost" onClick={() => nav("/model")}>
+                  Inspect Soft Computing Weights
+                </button>
+                <button className="btn btn-primary" onClick={() => nav("/roadmap")}>
+                  View Personalized Roadmap <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
       )}
     </div>
-  );
-}
-
-export function FuzzyExplain({ result }: { result: PredictResult }) {
-  const m = result.fuzzy_explanation.memberships;
-  const bar = (label: string, val: number) => (
-    <div key={label} style={{ display: "grid", gridTemplateColumns: "110px 1fr 44px", gap: 10, alignItems: "center", fontSize: 12 }}>
-      <span className="mono">{label}</span>
-      <div className="meter slim"><i style={{ width: `${val * 100}%` }} /></div>
-      <span className="mono" style={{ textAlign: "right" }}>{val.toFixed(2)}</span>
-    </div>
-  );
-  return (
-    <section className="panel panel-pad" style={{ marginTop: 20 }}>
-      <div className="section-head" style={{ margin: "0 0 12px" }}><h2>Fuzzy inference — why the system thinks so</h2><span className="pill-note mono">FUZZY SCORE {result.fuzzy_explanation.fuzzy_score}</span></div>
-      <div className="grid-3">
-        <div><div className="tech-label" style={{ marginBottom: 8 }}>CGPA linguistic terms</div><div style={{ display: "grid", gap: 8 }}>{Object.entries(m.cgpa ?? {}).map(([k, v]) => bar(k, v))}</div></div>
-        <div><div className="tech-label" style={{ marginBottom: 8 }}>Coding linguistic terms</div><div style={{ display: "grid", gap: 8 }}>{Object.entries(m.coding ?? {}).map(([k, v]) => bar(k, v))}</div></div>
-        <div><div className="tech-label" style={{ marginBottom: 8 }}>Communication terms</div><div style={{ display: "grid", gap: 8 }}>{Object.entries(m.communication ?? {}).map(([k, v]) => bar(k, v))}</div></div>
-      </div>
-      <div className="tech-label" style={{ margin: "18px 0 8px" }}>activated rules</div>
-      <div style={{ display: "grid", gap: 8 }}>
-        {result.fuzzy_explanation.activated_rules.map((r) => (
-          <div key={r.rule_id} className="rule-chip mono">
-            <span style={{ color: "var(--action)", fontWeight: 800 }}>{r.rule_id}</span>
-            <span>IF {Object.entries(r.antecedent).map(([k, v]) => `${k.toUpperCase()}=${v}`).join(" ∧ ")} → {r.consequent}</span>
-            <span>μ={r.firing_strength.toFixed(2)}</span>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

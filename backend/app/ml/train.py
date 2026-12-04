@@ -60,8 +60,11 @@ def evaluate(y_true, y_prob) -> dict:
 
 def train(csv_path: str | None = None, n_demo: int = 1500) -> dict:
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    if csv_path and Path(csv_path).exists():
-        df = pd.read_csv(csv_path)
+    if csv_path:
+        dataset_path = Path(csv_path)
+        if not dataset_path.is_file():
+            raise FileNotFoundError(f"Training CSV not found: {dataset_path}")
+        df = pd.read_csv(dataset_path)
         source = "csv"
     else:
         df = generate_demo_dataset(n_demo)
@@ -136,5 +139,17 @@ def load_metrics() -> dict:
                 "note": "Awaiting training data — run POST /api/train first. No metrics fabricated."}
     import json as _json
     data = _json.loads(path.read_text())
-    data["trained"] = True
+    has_scaler = (MODEL_DIR / "scaler.pkl").is_file()
+    has_model = any(
+        (MODEL_DIR / filename).is_file()
+        for filename in (
+            "logistic_regression.pkl",
+            "random_forest.pkl",
+            "neural_network.pkl",
+            "neural_network.keras",
+        )
+    )
+    data["trained"] = has_scaler and has_model
+    if not data["trained"]:
+        data["note"] = "Showing the checked-in evaluation snapshot; model artifacts are absent. Run POST /api/train to train locally."
     return data
