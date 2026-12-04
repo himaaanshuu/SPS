@@ -63,6 +63,7 @@ const PKEY = "placeintel-profile";
 export const store = {
   saveResult(r: unknown) { localStorage.setItem(KEY, JSON.stringify(r)); },
   loadResult<T>(): T | null { try { const v = localStorage.getItem(KEY); return v ? (JSON.parse(v) as T) : null; } catch { return null; } },
+  clearResult() { localStorage.removeItem(KEY); },
   saveProfile(p: unknown) { localStorage.setItem(PKEY, JSON.stringify(p)); },
   loadProfile<T>(fallback: T): T { try { const v = localStorage.getItem(PKEY); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } },
 };

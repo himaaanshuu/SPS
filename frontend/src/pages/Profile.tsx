@@ -29,15 +29,15 @@ export default function Profile() {
             <div className="field"><label>Semester</label><input className="input" type="number" min={1} max={8} value={form.semester} onChange={(e) => setForm({ ...form, semester: Number(e.target.value) })} /></div>
           </div>
           <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={async () => {
-            store.saveProfile(form);
-            try { await api.predict(form); } catch { /* offline ok */ }
+            const profile = { ...form, name, student_id: sid };
+            store.saveProfile(profile);
+            store.clearResult();
             try {
-              await fetch(`${(import.meta.env.VITE_API_BASE_URL as string) || "http://localhost:8000"}/api/students`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: sid, name, department: form.department, semester: form.semester, cgpa: form.cgpa }),
-              });
+              await api.updateProfile(profile);
               setMsg("Profile saved.");
-            } catch { setMsg("Saved locally — backend unreachable, will sync later."); }
+            } catch (error) {
+              setMsg(`Saved in this browser; backend sync failed: ${error instanceof Error ? error.message : "unknown error"}`);
+            }
           }}>Save profile</button>
           {msg && <p className="mono" style={{ fontSize: 12 }}>{msg}</p>}
           {Object.keys(errs).length > 0 && <p className="err">Fix profile signals on the Predict page (ranges invalid).</p>}

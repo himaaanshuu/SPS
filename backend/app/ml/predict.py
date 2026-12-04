@@ -37,7 +37,17 @@ def _artifacts():
 
 
 def is_trained() -> bool:
-    return (MODEL_DIR / "scaler.pkl").exists() and (MODEL_DIR / "metrics.json").exists()
+    has_scaler = (MODEL_DIR / "scaler.pkl").is_file()
+    has_model = any(
+        (MODEL_DIR / filename).is_file()
+        for filename in (
+            "logistic_regression.pkl",
+            "random_forest.pkl",
+            "neural_network.pkl",
+            "neural_network.keras",
+        )
+    )
+    return has_scaler and has_model
 
 
 def vectorize(payload: dict) -> np.ndarray:
