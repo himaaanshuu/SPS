@@ -10,7 +10,7 @@
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; font: 700 1.5rem/1 var(--font-display); text-decoration: none; white-space: nowrap; }
 .brand em { font-style: normal; font-weight: 400; opacity: 0.75; }
 .topnav { display: flex; gap: 4px; margin-left: 8px; }
-.topnav-link { display: flex; align-items: center; gap: 6px; text-decoration: none; font-size: 13.5px; font-weight: 600; padding: 8px 13px; border-radius: 4px; opacity: 0.8; }
+.topnav-link { display: flex; align-items: center; gap: 6px; color: var(--nav-ink); text-decoration: none; font-size: 13.5px; font-weight: 600; padding: 8px 13px; border-radius: 4px; opacity: 0.8; }
 .topnav-link:hover { opacity: 1; background: rgba(127, 165, 239, 0.14); }
 .topnav-link.active { opacity: 1; background: var(--action); color: var(--action-ink); }
 [data-theme="light"] .topnav-link.active { background: #1d4ed8; color: #fff; }
@@ -39,8 +39,8 @@
   box-shadow: var(--shadow);
   list-style: none;
 }
-.app-more-list a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 8px 10px; border-radius: 6px; font-size: 14px; text-decoration: none; }
-.app-more-list a:hover, .app-more-list a[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
+.app-more-list a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 8px 10px; border-radius: 6px; color: inherit; font-size: 14px; text-decoration: none; }
+.app-more-list a:hover, .app-more-list a[aria-current="page"] { background: var(--accent-soft); }
 .app-more-list a:focus-visible { outline-offset: -2px; }
 
 /* animated theme switch */

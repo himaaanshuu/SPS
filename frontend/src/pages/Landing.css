@@ -395,7 +395,12 @@
 .lp-step p { margin-top: 6px; color: var(--lp-muted); font-size: 0.97rem; }
 
 /* Modules */
-.lp-modules { display: grid; gap: 16px; margin-top: 48px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.lp .lp-modules {
+  display: grid;
+  gap: 16px;
+  margin-block-start: clamp(24px, 4vw, 48px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
 .lp-module {
   display: flex;
   flex-direction: column;

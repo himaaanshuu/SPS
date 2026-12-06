@@ -1,58 +1,120 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { api } from "../services/api";
 import { store } from "../components/ui";
 import { DEFAULT_PROFILE, type StudentProfile } from "../types";
 import { validate } from "./Predict";
+import "./Profile.css";
+
+const departments = ["CSE", "IT", "ECE", "EEE", "ME", "CE"];
 
 export default function Profile() {
-  const [form, setForm] = useState<StudentProfile>(() => store.loadProfile(DEFAULT_PROFILE));
-  const [name, setName] = useState("Aarav Sharma");
-  const [sid, setSid] = useState("STU-2026-0142");
-  const [msg, setMsg] = useState("");
-  const errs = validate(form);
+  const [savedProfile, setSavedProfile] = useState(() => store.loadProfile<StudentProfile | null>(null));
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const profile = savedProfile ?? DEFAULT_PROFILE;
+  const department = profile.department || DEFAULT_PROFILE.department;
+  const invalidSignals = Object.keys(validate(profile)).length > 0;
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const name = String(fields.get("name") ?? "").trim();
+    const semester = Number(fields.get("semester"));
+    const updated = {
+      ...profile,
+      name,
+      student_id: String(fields.get("studentId") ?? "").trim() || undefined,
+      department: String(fields.get("department") ?? department),
+      semester,
+      current_semester: semester,
+      current_year: Math.ceil(semester / 2),
+    };
+
+    setNotice("");
+    setError("");
+    if (!name) {
+      setError("Enter your full name.");
+      return;
+    }
+
+    try {
+      store.saveProfile(updated);
+      store.clearResult();
+      setSavedProfile(updated);
+    } catch {
+      setError("This browser couldn’t save your profile. Check that local storage is available and try again.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.updateProfile(updated);
+      setNotice("Profile saved.");
+    } catch {
+      setNotice("Saved on this device. Server sync is currently unavailable.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <div className="page">
-      <div className="kicker-row rise"><span className="kicker-rule" /><span className="tech-label">student profile · minimal pii by design</span></div>
-      <h1 className="display rise rise-1" style={{ fontSize: "clamp(30px,4vw,48px)", margin: "0 0 6px" }}>Profile</h1>
-      <p className="rise rise-1" style={{ color: "var(--ink-2)" }}>Only academic and skill signals are stored — no Aadhaar, phone numbers, or passwords, ever.</p>
-      <div className="grid-2 rise rise-2" style={{ marginTop: 22 }}>
-        <section className="panel panel-pad">
-          <h2 className="display" style={{ marginTop: 0 }}>Identity</h2>
-          <div className="form-grid">
-            <div className="field"><label>Full name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
-            <div className="field"><label>Student ID</label><input className="input mono" value={sid} onChange={(e) => setSid(e.target.value)} /><small>ID is the only identifier used across predictions.</small></div>
-            <div className="field"><label>Department</label>
-              <select className="input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
-                {["CSE", "IT", "ECE", "EEE", "ME", "CE"].map((d) => <option key={d}>{d}</option>)}
-              </select></div>
-            <div className="field"><label>Semester</label><input className="input" type="number" min={1} max={8} value={form.semester} onChange={(e) => setForm({ ...form, semester: Number(e.target.value) })} /></div>
+    <div className="page profile-page">
+      <header className="page-heading">
+        <div>
+          <h1 className="page-title">Profile</h1>
+          <p>Manage your student details and review the inputs used for readiness analysis.</p>
+        </div>
+      </header>
+
+      <div className="grid-2 profile-grid">
+        <form className="panel panel-pad profile-editor" onSubmit={saveProfile}>
+          <h2 className="section-title">Student details</h2>
+          <fieldset className="profile-fields" aria-label="Student details" disabled={saving}>
+            <label>
+              Full name
+              <input className="input-text" name="name" autoComplete="name" placeholder="Enter your full name" defaultValue={savedProfile?.name ?? ""} required />
+            </label>
+            <label>
+              <span>Student ID <span className="secondary-text">(optional)</span></span>
+              <input className="input-text" name="studentId" defaultValue={savedProfile?.student_id ?? ""} />
+            </label>
+            <label>
+              Department
+              <select className="input-select" name="department" defaultValue={department}>
+                {!departments.includes(department) && <option value={department}>{department}</option>}
+                {departments.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+            <label>
+              Semester
+              <input className="input-text" name="semester" type="number" min={1} max={8} defaultValue={profile.semester} required />
+            </label>
+          </fieldset>
+          <div className="page-actions">
+            <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
+            {notice && <p className="profile-feedback" role="status">{notice}</p>}
           </div>
-          <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={async () => {
-            const profile = { ...form, name, student_id: sid };
-            store.saveProfile(profile);
-            store.clearResult();
-            try {
-              await api.updateProfile(profile);
-              setMsg("Profile saved.");
-            } catch (error) {
-              setMsg(`Saved in this browser; backend sync failed: ${error instanceof Error ? error.message : "unknown error"}`);
-            }
-          }}>Save profile</button>
-          {msg && <p className="mono" style={{ fontSize: 12 }}>{msg}</p>}
-          {Object.keys(errs).length > 0 && <p className="err">Fix profile signals on the Predict page (ranges invalid).</p>}
-        </section>
+          {error && <p className="profile-feedback" role="alert">{error}</p>}
+        </form>
+
         <section className="panel panel-pad">
-          <h2 className="display" style={{ marginTop: 0 }}>Signal snapshot</h2>
-          <div className="tech-label">synced from your last saved analysis inputs</div>
-          <table className="tbl" style={{ marginTop: 12 }}>
-            <tbody>
-              {[["CGPA", form.cgpa], ["Coding", form.coding_score], ["DSA", form.dsa_proficiency], ["Communication", form.communication], ["Projects", form.projects], ["Internship (mo)", form.internship_months]].map(([k, v]) => (
-                <tr key={k as string}><td className="mono" style={{ color: "var(--ink-3)" }}>{k}</td><td style={{ fontWeight: 700 }}>{v}</td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p style={{ color: "var(--ink-2)", fontSize: 13 }}>Edit academic signals on the <a href="/predict">Predict page</a> — this page keeps identity separate from inference inputs.</p>
+          <div className="section-heading">
+            <h2 className="section-title">Readiness inputs</h2>
+            {!savedProfile && <span className="chip chip-warn">Sample values</span>}
+          </div>
+          <dl className="profile-signals">
+            <div><dt>CGPA</dt><dd>{profile.cgpa} / 10</dd></div>
+            <div><dt>Coding</dt><dd>{profile.coding_score} / 100</dd></div>
+            <div><dt>DSA proficiency</dt><dd>{profile.dsa_proficiency} / 100</dd></div>
+            <div><dt>Communication</dt><dd>{profile.communication} / 100</dd></div>
+            <div><dt>Completed projects</dt><dd>{profile.projects}</dd></div>
+            <div><dt>Internship experience</dt><dd>{profile.internship_months} months</dd></div>
+          </dl>
+          {invalidSignals && <p className="profile-feedback" role="status">Some values are out of range. Review them in Readiness.</p>}
+          <Link className="btn btn-ghost" to="/predict">Edit readiness inputs <ArrowRight size={15} aria-hidden="true" /></Link>
         </section>
       </div>
     </div>
