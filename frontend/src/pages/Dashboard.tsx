@@ -1,355 +1,241 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
-import { ArrowRight, RefreshCw, Calendar } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { api, localPredict } from "../services/api";
-import { store, useCountUp, StatusChip } from "../components/ui";
-import { DEFAULT_PROFILE, type PredictResult, type StudentProfile, type RecalculateResult } from "../types";
+import { ReadinessCard, SignalBar, StatusChip, store } from "../components/ui";
+import { DEFAULT_PROFILE, type PredictResult, type RecalculateResult, type RoadmapWeek, type StudentProfile } from "../types";
+import "./Dashboard.css";
+
+const sampleTrend = [62, 66, 68, 73, 77, 80, 84.7].map((probability, index) => ({
+  label: `Term ${index + 1}`,
+  probability,
+}));
+const dateLabel = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 export default function Dashboard() {
-  const nav = useNavigate();
-  const [profile, setProfile] = useState<StudentProfile>(() => store.loadProfile(DEFAULT_PROFILE));
-  const [result, setResult] = useState<PredictResult | null>(() => {
-    const loaded = store.loadResult<PredictResult>();
-    return loaded || localPredict(store.loadProfile(DEFAULT_PROFILE));
-  });
-  const [health, setHealth] = useState<{ trained: boolean } | null>(null);
-
-  // Reassessment modal state
+  const [savedProfile] = useState(() => store.loadProfile<StudentProfile | null>(null));
+  const sample = savedProfile === null;
+  const [profile, setProfile] = useState(savedProfile ?? DEFAULT_PROFILE);
+  const [result, setResult] = useState(() => sample ? localPredict(DEFAULT_PROFILE) : store.loadResult<PredictResult>());
+  const [assessmentError, setAssessmentError] = useState(false);
+  const firstAssessment = useRef<Promise<PredictResult> | null>(null);
+  const [week, setWeek] = useState<RoadmapWeek | null>(null);
+  const [roadmapUnavailable, setRoadmapUnavailable] = useState(false);
   const [reassessing, setReassessing] = useState(false);
-  const [reassessModalOpen, setReassessModalOpen] = useState(false);
-  const [completedDsaCount, setCompletedDsaCount] = useState(0);
-  const [newProjectsCount, setNewProjectsCount] = useState(0);
-  const [mockInterviewDone, setMockInterviewDone] = useState(false);
   const [reassessResult, setReassessResult] = useState<RecalculateResult | null>(null);
   const [reassessError, setReassessError] = useState("");
-
-  const prob = useCountUp(result?.placement_probability ?? 84.7);
-  const ready = useCountUp(result?.readiness_score ?? 82.0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const gap = result?.primary_gap;
 
   useEffect(() => {
-    api.health().then(setHealth).catch(() => setHealth({ trained: false }));
-    if (!store.loadResult<PredictResult>()) {
-      api.predict(profile)
-        .then((prediction) => {
-          setResult(prediction);
-          store.saveResult(prediction);
-        })
-        .catch((error) => console.error("Could not load a placement prediction:", error));
-    }
-  }, [profile]);
+    if (sample || store.loadResult<PredictResult>()) return;
+    let active = true;
+    firstAssessment.current ??= api.predict(profile);
+    firstAssessment.current.then((prediction) => {
+      if (!active) return;
+      store.saveResult(prediction, profile);
+      setResult(prediction);
+    }).catch(() => {
+      if (active) setAssessmentError(true);
+    });
+    return () => { active = false; };
+  }, [profile, sample]);
 
-  const handleRecalculate = async () => {
+  useEffect(() => {
+    if (!gap) return;
+    let active = true;
+    api.roadmap(profile.days_remaining, profile.target_role, gap).then((data) => {
+      if (!active) return;
+      setWeek(data.weeks[0] ?? null);
+      setRoadmapUnavailable(!data.weeks.length);
+    }).catch(() => {
+      if (active) setRoadmapUnavailable(true);
+    });
+    return () => { active = false; };
+  }, [profile.days_remaining, profile.target_role, gap]);
+
+  async function handleRecalculate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
     setReassessing(true);
     setReassessError("");
     try {
-      const res = await api.recalculate({
+      const updated = await api.recalculate({
         current_profile: profile,
-        completed_dsa_count: completedDsaCount,
-        new_projects_count: newProjectsCount,
-        mock_interview_completed: mockInterviewDone,
+        completed_dsa_count: Number(fields.get("dsa")),
+        new_projects_count: Number(fields.get("projects")),
+        mock_interview_completed: fields.has("mockInterview"),
       });
-      setReassessResult(res);
-      setProfile(res.updated_profile);
-      store.saveProfile(res.updated_profile);
-
-      // Re-run prediction with updated profile
-      const updatedPred = await api.predict(res.updated_profile);
-      setResult(updatedPred);
-      store.saveResult(updatedPred);
+      const prediction = await api.predict(updated.updated_profile);
+      store.saveProfile(updated.updated_profile);
+      store.saveResult(prediction, updated.updated_profile);
+      if (updated.updated_profile.days_remaining !== profile.days_remaining ||
+          updated.updated_profile.target_role !== profile.target_role || prediction.primary_gap !== gap) {
+        setWeek(null);
+        setRoadmapUnavailable(false);
+      }
+      setProfile(updated.updated_profile);
+      setResult(prediction);
+      setReassessResult(updated);
     } catch (error) {
       setReassessError(error instanceof Error ? error.message : "Could not recalculate readiness.");
     } finally {
       setReassessing(false);
     }
-  };
+  }
 
-  const radar = result ? [
-    { s: "Academic", v: result.breakdown.academic },
-    { s: "Technical", v: result.breakdown.technical },
-    { s: "Aptitude", v: result.breakdown.aptitude },
-    { s: "Communication", v: result.breakdown.communication },
-    { s: "Experience", v: result.breakdown.experience },
-  ] : [];
-
-  const trend = [62, 66, 68, 73, 77, 80, result?.placement_probability ?? 84.7].map((v, i) => ({ t: `Sem ${i + 1}`, v }));
+  const trend = sample ? sampleTrend : store.loadPredictionHistory(profile)
+    .filter((point) => point.model === result?.model_used)
+    .slice(-8)
+    .map((point) => ({ label: dateLabel.format(point.at), probability: point.probability }));
+  const nextStep = gap && /communication|interview/i.test(gap)
+    ? "Practice a mock interview and explain one project aloud."
+    : result?.recommendations[0] ?? "Start with the first task in your roadmap.";
+  const showGap = gap && gap.toLowerCase() !== "none";
 
   return (
-    <div className="page">
-      <div className="kicker-row rise">
-        <span className="kicker-rule" />
-        <span className="tech-label">PlacementIQ Student Intelligence Dashboard · {profile.branch || "CSE"}</span>
-      </div>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap", marginBottom: 24 }}>
+    <div className="page dashboard">
+      <header className="page-heading">
         <div>
-          <h1 className="display rise rise-1" style={{ fontSize: "clamp(30px, 4vw, 46px)", margin: 0 }}>
-            {profile.name || "Aarav Sharma"}
-          </h1>
-          <p className="rise rise-1" style={{ color: "var(--ink-2)", margin: "6px 0 0" }}>
-            Target Role: <strong>{profile.target_role || "Software Engineer"}</strong> · Semester {profile.semester || 6}
-          </p>
+          <h1 className="page-title">{sample ? "Readiness dashboard" : profile.name || "Your readiness dashboard"}</h1>
+          <p>{sample ? "Explore with a sample student profile." : `${profile.target_role} · Semester ${profile.semester}`}</p>
         </div>
-
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => setReassessModalOpen(true)}>
-            <RefreshCw size={13} /> Recalculate Readiness
+        {result && !sample && (
+          <button className="btn btn-ghost" type="button" onClick={() => dialog.current?.showModal()}>
+            <RefreshCw size={15} aria-hidden="true" /> Recalculate readiness
           </button>
-          <span className={`chip ${health?.trained ? "chip-ok" : "chip-warn"} mono`} style={{ fontSize: 11 }}>
-            title={result?.model_used}
-            {health?.trained ? "● TRAINED MODEL" : "○ DEMO / HEURISTIC"}
-          </span>
-        </div>
-      </div>
+        )}
+      </header>
 
-      {/* Immediate 4-Metric Grid answering the 4 Core Questions */}
-      <div className="grid-4 rise rise-1" style={{ marginBottom: 24 }}>
-        {/* Metric 1 */}
-        <div className="panel panel-pad">
-          <div className="tech-label">Your Placement Readiness</div>
-          <div className="metric-lg" style={{ color: "var(--action)", marginTop: 6 }}>
-            {ready.toFixed(0)} <span style={{ fontSize: 16, color: "var(--ink-3)" }}>/ 100</span>
-          </div>
-          <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
-            Band: <strong>{result?.readiness_band || "VERY HIGH"}</strong>
-          </div>
-        </div>
-
-        {/* Metric 2 */}
-        <div className="panel panel-pad">
-          <div className="tech-label">Estimated Probability</div>
-          <div className="metric-lg" style={{ marginTop: 6 }}>
-            {prob.toFixed(1)}<span style={{ fontSize: "0.5em" }}>%</span>
-          </div>
-          <div style={{ marginTop: 6 }}>
-            <StatusChip status={result?.placement_status || "LIKELY TO BE PLACED"} />
-          </div>
-        </div>
-
-        {/* Metric 3 */}
-        <div className="panel panel-pad">
-          <div className="tech-label">Days Left Until Placements</div>
-          <div className="metric-lg" style={{ marginTop: 6 }}>
-            {profile.days_remaining} <span style={{ fontSize: 16, color: "var(--ink-3)" }}>days</span>
-          </div>
-          <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 6 }}>
-            Urgency: <strong>{result?.placement_risk === "LOW" ? "Managed Pace" : "Intensive Sprint"}</strong>
-          </div>
-        </div>
-
-        {/* Metric 4 */}
-        <div className="panel panel-pad">
-          <div className="tech-label">Current Preparation Stage</div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--ink)", marginTop: 10 }}>
-            {result?.current_stage || "Interview Preparation"}
-          </div>
-          <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 4 }}>
-            Priority: <strong>{result?.fuzzy_explanation?.recommended_priority || "ACCELERATION"}</strong>
-          </div>
-        </div>
-      </div>
-
-      {/* Strengths, Gaps, and Weekly Plan */}
-      <div className="grid-2 rise rise-2" style={{ marginBottom: 24 }}>
-        <section className="panel panel-pad">
-          <h2 className="display" style={{ fontSize: 20, margin: "0 0 16px" }}>
-            Signals & Intelligence Drivers
-          </h2>
-
-          <div style={{ display: "grid", gap: 12 }}>
-            <div style={{ padding: "12px 14px", background: "rgba(59, 130, 246, 0.08)", borderRadius: 6, borderLeft: "3px solid var(--action)" }}>
-              <div className="tech-label" style={{ color: "var(--action)", marginBottom: 4 }}>Biggest Strength</div>
-              <strong style={{ fontSize: 14 }}>DSA Problem Solving & Consistency</strong>
-              <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 2 }}>
-                High LeetCode medium solved ratio and zero active backlogs.
-              </div>
-            </div>
-
-            <div style={{ padding: "12px 14px", background: "rgba(234, 179, 8, 0.08)", borderRadius: 6, borderLeft: "3px solid #eab308" }}>
-              <div className="tech-label" style={{ color: "#eab308", marginBottom: 4 }}>Primary Skill Gap</div>
-              <strong style={{ fontSize: 14 }}>{result?.primary_gap || "Communication & Behavioral Interview Rounds"}</strong>
-              <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 2 }}>
-                Mock technical verbal narration is currently the primary limiting factor.
-              </div>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>Fuzzy Centroid Defuzzification Active</span>
-            <button className="btn btn-ghost btn-sm" onClick={() => nav("/skill-gap")}>
-              Detailed Skill Gap Analysis →
-            </button>
-          </div>
+      {!result && (
+        <section className="panel panel-pad" role={assessmentError ? "alert" : "status"}>
+          {assessmentError ? (
+            <>
+              <p>We couldn’t load your readiness estimate.</p>
+              <Link className="btn btn-primary" to="/predict">Run readiness analysis</Link>
+            </>
+          ) : "Calculating your readiness…"}
         </section>
-
-        <section className="panel panel-pad">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <h2 className="display" style={{ fontSize: 20, margin: 0 }}>
-              This Week's Action Plan
-            </h2>
-            <span className="chip chip-ok" style={{ fontSize: 11 }}>
-              <Calendar size={11} /> WEEK 1 OF SPRINT
-            </span>
-          </div>
-
-          <div style={{ display: "grid", gap: 10 }}>
-            {[
-              { t: "12 Curated DSA Questions", d: "Arrays, Two Pointers & Binary Search", tag: "DSA" },
-              { t: "2 Timed Quantitative Aptitude Tests", d: "Time-Speed-Distance & Work-Rate on IndiaBIX", tag: "Aptitude" },
-              { t: "1 Peer Technical Mock Interview", d: "Solve 1 Medium live with speech narration", tag: "Interview" },
-              { t: "Deploy Capstone Project Link", d: "Publish live URL and system architecture diagram", tag: "Projects" },
-            ].map((item) => (
-              <div key={item.t} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", background: "rgba(255,255,255,0.02)", borderRadius: 6, border: "1px solid var(--line)" }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{item.t}</div>
-                  <div style={{ fontSize: 11, color: "var(--ink-2)" }}>{item.d}</div>
-                </div>
-                <span className="chip" style={{ fontSize: 10, background: "rgba(255,255,255,0.06)" }}>{item.tag}</span>
-              </div>
-            ))}
-          </div>
-
-          <button className="btn btn-primary" style={{ width: "100%", marginTop: 16 }} onClick={() => nav("/roadmap")}>
-            Open Full Adaptive Roadmap <ArrowRight size={15} />
-          </button>
-        </section>
-      </div>
-
-      {/* Visual Analytics Grid: Radar & Trajectory */}
-      <div className="grid-2 rise rise-3">
-        <section className="panel panel-pad">
-          <div className="section-head" style={{ margin: "0 0 8px", display: "flex", justifyContent: "space-between" }}>
-            <h3 className="display" style={{ fontSize: 20, margin: 0 }}>5-Axis Skill Radar</h3>
-            <span className="tech-label">Holistic Profile</span>
-          </div>
-          <div style={{ height: 260 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <RadarChart data={radar}>
-                <PolarGrid stroke="var(--line-strong)" />
-                <PolarAngleAxis dataKey="s" tick={{ fill: "var(--ink-2)", fontSize: 11 }} />
-                <Radar dataKey="v" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.25} strokeWidth={2} />
-              </RadarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-
-        <section className="panel panel-pad">
-          <div className="section-head" style={{ margin: "0 0 8px", display: "flex", justifyContent: "space-between" }}>
-            <h3 className="display" style={{ fontSize: 20, margin: 0 }}>Probability Trajectory</h3>
-            <span className="tech-label">Academic Terms</span>
-          </div>
-          <div style={{ height: 260 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trend}>
-                <CartesianGrid stroke="var(--line)" />
-                <XAxis dataKey="t" tick={{ fill: "var(--ink-3)", fontSize: 11 }} />
-                <YAxis domain={[50, 100]} tick={{ fill: "var(--ink-3)", fontSize: 11 }} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--line-strong)" }} />
-                <Line type="monotone" dataKey="v" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 4, fill: "var(--chart-1)" }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
-
-      {/* Recalculate Readiness Modal */}
-      {reassessModalOpen && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.75)",
-            zIndex: 100,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 20,
-          }}
-        >
-          <div className="panel panel-pad" style={{ maxWidth: 560, width: "100%", background: "var(--bg-deep)" }}>
-            <h3 className="display" style={{ fontSize: 24, margin: "0 0 8px" }}>
-              Continuous Reassessment Engine
-            </h3>
-            <p style={{ fontSize: 13, color: "var(--ink-2)", margin: "0 0 20px" }}>
-              Log recently completed preparation milestones to recalculate your real-time placement readiness score.
-            </p>
-
-            <div style={{ display: "grid", gap: 14 }}>
-              <div>
-                <label className="tech-label">Completed DSA Questions Since Last Assessment</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="50"
-                  className="input-text"
-                  value={completedDsaCount}
-                  onChange={(e) => setCompletedDsaCount(Number(e.target.value))}
-                  style={{ marginTop: 4 }}
-                />
-              </div>
-
-              <div>
-                <label className="tech-label">New Demonstration Projects Completed</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="5"
-                  className="input-text"
-                  value={newProjectsCount}
-                  onChange={(e) => setNewProjectsCount(Number(e.target.value))}
-                  style={{ marginTop: 4 }}
-                />
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
-                <input
-                  type="checkbox"
-                  id="mock-check"
-                  checked={mockInterviewDone}
-                  onChange={(e) => setMockInterviewDone(e.target.checked)}
-                  style={{ width: 18, height: 18, accentColor: "var(--action)" }}
-                />
-                <label htmlFor="mock-check" style={{ fontSize: 14, cursor: "pointer" }}>
-                  Completed 1-on-1 Mock Technical Interview
-                </label>
-              </div>
-
-              {reassessResult && (
-                <div className="panel" style={{ padding: 14, background: "rgba(59, 130, 246, 0.08)", borderColor: "var(--action)" }}>
-                  <div className="tech-label" style={{ color: "var(--action)", marginBottom: 6 }}>
-                    What Changed in Your Profile?
-                  </div>
-                  <div style={{ fontSize: 15, fontWeight: 700 }}>
-                    Old: {reassessResult.old_readiness}% → New: {reassessResult.new_readiness}% (+{reassessResult.readiness_delta}%)
-                  </div>
-                  <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
-                    {reassessResult.what_changed.map((c) => (
-                      <div key={c.metric} style={{ fontSize: 12, display: "flex", justifyContent: "space-between" }}>
-                        <span>{c.metric}</span>
-                        <strong className="mono" style={{ color: "var(--action)" }}>{c.delta}</strong>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {reassessError && (
-                <p role="alert" style={{ color: "var(--danger, #f87171)", fontSize: 13 }}>
-                  {reassessError}
-                </p>
-              )}
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 24 }}>
-              <button className="btn btn-ghost" onClick={() => { setReassessModalOpen(false); setReassessResult(null); setReassessError(""); }}>
-                Close
-              </button>
-              <button className="btn btn-primary" onClick={handleRecalculate} disabled={reassessing}>
-                {reassessing ? "Evaluating Neuro-Fuzzy Delta…" : "Recalculate Now"}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
+
+      {result && (
+        <>
+          <div className="grid-2">
+            <ReadinessCard result={result} sample={sample} />
+            <section className="panel panel-pad dashboard-next">
+              <h2 className="section-title">Your next step</h2>
+              <p className="dashboard-task">{nextStep}</p>
+              {showGap && <p className="secondary-text">Focus area · {gap}</p>}
+              <Link className="btn btn-primary" to={sample ? "/onboarding" : "/roadmap"}>
+                {sample ? "Build my readiness profile" : "Open preparation roadmap"} <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </section>
+          </div>
+
+          <dl className="panel panel-pad dashboard-overview">
+            <div>
+              <dt>Estimated placement probability</dt>
+              <dd>{result.placement_probability.toFixed(1)}%</dd>
+              <StatusChip status={result.placement_status} />
+            </div>
+            <div>
+              <dt>Time until placements</dt>
+              <dd>{result.days_remaining} days</dd>
+            </div>
+            <div>
+              <dt>Preparation stage</dt>
+              <dd>{result.current_stage}</dd>
+            </div>
+          </dl>
+
+          <div className="grid-2">
+            <section className="panel panel-pad">
+              <div className="section-heading">
+                <h2 className="section-title">Week 1 plan</h2>
+                {sample && <span className="chip chip-warn">Sample roadmap</span>}
+              </div>
+              {week ? (
+                <ul className="dashboard-tasks">
+                  {week.tasks.map((task) => (
+                    <li key={task.id}>
+                      <strong>{task.title}</strong>
+                      <span>{task.category} · {task.time_estimate}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="secondary-text" role="status">{roadmapUnavailable ? "The weekly plan is currently unavailable." : "Loading the weekly plan…"}</p>}
+              <Link className="btn btn-ghost" to="/roadmap">View full roadmap <ArrowRight size={15} aria-hidden="true" /></Link>
+            </section>
+
+            <section className="panel panel-pad">
+              <h2 className="section-title">Skill breakdown</h2>
+              <div className="dashboard-signals">
+                {Object.entries(result.breakdown).map(([label, value]) => (
+                  <SignalBar key={label} label={label[0].toUpperCase() + label.slice(1)} value={value} />
+                ))}
+              </div>
+              <Link className="btn btn-ghost" to="/skill-gap">Explore skill gaps <ArrowRight size={15} aria-hidden="true" /></Link>
+            </section>
+          </div>
+
+          <section className="panel panel-pad">
+            <div className="section-heading">
+              <h2 className="section-title">Placement probability over time</h2>
+              {sample && <span className="chip chip-warn">Sample data</span>}
+            </div>
+            <p className="secondary-text">{sample ? "Illustrative estimates across seven terms." : "Recent estimates from this browser using the current model."}</p>
+            {trend.length >= 2 ? (
+              <div className="dashboard-chart">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trend} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="var(--line)" />
+                    <XAxis dataKey="label" minTickGap={16} tick={{ fill: "var(--ink-2)", fontSize: 12 }} />
+                    <YAxis width={42} domain={[0, 100]} tick={{ fill: "var(--ink-2)", fontSize: 12 }} unit="%" />
+                    <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--line-strong)" }} />
+                    <Line name="Estimated probability" type="linear" dataKey="probability" unit="%" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 4 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ) : <p>Run at least two analyses with the same model to see a trend.</p>}
+          </section>
+        </>
+      )}
+
+      <dialog
+        ref={dialog}
+        className="panel panel-pad dashboard-dialog"
+        aria-labelledby="reassess-title"
+        onCancel={(event) => { if (reassessing) event.preventDefault(); }}
+        onClose={() => { setReassessResult(null); setReassessError(""); }}
+      >
+        <h2 className="section-title" id="reassess-title">Recalculate readiness</h2>
+        {reassessResult ? (
+          <>
+            <p role="status">Readiness changed from {reassessResult.old_readiness} to {reassessResult.new_readiness} / 100.</p>
+            <ul className="dashboard-tasks">
+              {reassessResult.what_changed.map((change) => (
+                <li key={change.metric}>{change.metric} <strong>{change.delta}</strong></li>
+              ))}
+            </ul>
+            <button className="btn btn-primary" type="button" onClick={() => dialog.current?.close()}>Done</button>
+          </>
+        ) : (
+          <form onSubmit={handleRecalculate}>
+            <p className="secondary-text">Log what you’ve completed since your last analysis.</p>
+            <fieldset disabled={reassessing}>
+              <label>DSA questions completed <input className="input-text" name="dsa" type="number" min="0" max="50" defaultValue="0" required /></label>
+              <label>New projects completed <input className="input-text" name="projects" type="number" min="0" max="5" defaultValue="0" required /></label>
+              <label className="dashboard-check"><input name="mockInterview" type="checkbox" /> Completed a mock interview</label>
+            </fieldset>
+            {reassessError && <p role="alert">{reassessError}</p>}
+            <div className="page-actions">
+              <button className="btn btn-ghost" type="button" disabled={reassessing} onClick={() => dialog.current?.close()}>Cancel</button>
+              <button className="btn btn-primary" type="submit" disabled={reassessing}>{reassessing ? "Recalculating…" : "Recalculate"}</button>
+            </div>
+          </form>
+        )}
+      </dialog>
     </div>
   );
 }

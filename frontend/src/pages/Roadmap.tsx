@@ -1,13 +1,15 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, Circle, Clock, Calendar, ArrowRight, Sparkles } from "lucide-react";
-import { api } from "../services/api";
+import { api, localPredict } from "../services/api";
 import { store } from "../components/ui";
-import { DEFAULT_PROFILE, type RoadmapData, type RoadmapTask } from "../types";
+import { DEFAULT_PROFILE, type PredictResult, type RoadmapData, type RoadmapTask, type StudentProfile } from "../types";
 
 export default function Roadmap() {
   const nav = useNavigate();
-  const [profile] = useState(() => store.loadProfile(DEFAULT_PROFILE));
+  const [savedProfile] = useState(() => store.loadProfile<StudentProfile | null>(null));
+  const profile = savedProfile ?? DEFAULT_PROFILE;
+  const gap = store.loadResult<PredictResult>()?.primary_gap ?? localPredict(profile).primary_gap;
   const [roadmap, setRoadmap] = useState<RoadmapData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -15,7 +17,7 @@ export default function Roadmap() {
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
 
   useEffect(() => {
-    api.roadmap(profile.days_remaining || 93, profile.target_role || "Software Engineer", "DSA")
+    api.roadmap(profile.days_remaining, profile.target_role, gap)
       .then((data) => {
         setRoadmap(data);
         setLoading(false);
@@ -24,7 +26,7 @@ export default function Roadmap() {
         setLoadError(error instanceof Error ? error.message : "The roadmap service is unavailable.");
         setLoading(false);
       });
-  }, [profile.days_remaining, profile.target_role]);
+  }, [profile.days_remaining, profile.target_role, gap]);
 
   const toggleTask = (taskId: string) => {
     setCompletedTasks((prev) => ({
@@ -50,7 +52,7 @@ export default function Roadmap() {
             Personalized Preparation Roadmap
           </h1>
           <p className="rise rise-1" style={{ color: "var(--ink-2)", margin: 0 }}>
-            Dynamically adapted for <strong>{profile.target_role}</strong> with <strong>{profile.days_remaining} days</strong> remaining.
+            {savedProfile ? "Preparation plan" : "Sample preparation plan"} for <strong>{profile.target_role}</strong> with <strong>{profile.days_remaining} days</strong> remaining.
           </p>
         </div>
 

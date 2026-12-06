@@ -1,0 +1,104 @@
+.dashboard > .grid-2,
+.dashboard > .panel {
+  margin: 0 0 20px;
+}
+
+.dashboard-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dashboard-task {
+  font-size: clamp(1.15rem, 2vw, 1.4rem);
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 6px 0 0;
+}
+
+.dashboard-next .secondary-text {
+  margin: 0;
+}
+
+.dashboard-next .btn {
+  margin-top: 12px;
+}
+
+.dashboard-overview {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  gap: 20px;
+}
+
+.dashboard-overview dt,
+.dashboard-tasks span {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.dashboard-overview dd {
+  margin: 4px 0;
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+
+.dashboard-tasks {
+  margin: 14px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-tasks li {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.dashboard-signals {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+
+.dashboard-chart {
+  height: 240px;
+  font-family: var(--font-body);
+}
+
+.dashboard-dialog {
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  background: var(--bg-deep);
+  color: var(--ink);
+}
+
+.dashboard-dialog::backdrop {
+  background: var(--nav-bg);
+}
+
+.dashboard-dialog fieldset {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+}
+
+.dashboard-dialog .input-text {
+  display: block;
+  margin-top: 4px;
+}
+
+.dashboard-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-overview { grid-template-columns: 1fr; gap: 14px; }
+  .dashboard-overview > div + div { border-top: 1px solid var(--line); padding-top: 12px; }
+}

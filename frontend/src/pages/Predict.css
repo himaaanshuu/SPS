@@ -1,9 +1,105 @@
-.form-section-block { margin-top: 18px; }
-.steps { display: grid; gap: 10; margin-top: 14px; }
-.step { display: flex; align-items: center; gap: 10; font-size: 14px; color: var(--ink-3); }
-.step-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line-strong); }
-.step.active { color: var(--ink); font-weight: 650; }
-.step.active .step-dot { border-color: var(--action); background: var(--action); animation: blink 1s infinite; }
-.step.done { color: var(--ink-2); }
-.step.done .step-dot { border-color: var(--action); background: transparent; }
-.rule-chip { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 10px 14px; border-radius: 4px; }
+.prediction { max-width: 1040px; }
+
+.prediction-profile-metrics,
+.prediction-field-grid,
+.prediction-plan {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.prediction-profile-metrics,
+.prediction-fields {
+  margin: 16px 0 20px;
+}
+
+.prediction dt,
+.prediction-field-grid label {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.prediction dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.prediction-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.prediction-fields fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.prediction-fields legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.prediction-field-grid input {
+  display: block;
+  margin-top: 4px;
+}
+
+.prediction-feedback {
+  color: var(--ink-2);
+}
+
+.prediction-results {
+  display: grid;
+  gap: 20px;
+  margin-top: 28px;
+}
+
+#prediction-results-title { scroll-margin-top: 75px; }
+
+.prediction-factors dl {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 20px;
+}
+
+.prediction-plan .metric-lg {
+  margin: 8px 0;
+}
+
+.prediction-plan ul {
+  margin: 10px 0 0;
+  padding-inline-start: 20px;
+}
+
+.prediction-plan li + li {
+  margin-top: 8px;
+}
+
+.prediction-explanation summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.prediction-explanation summary::-webkit-details-marker { display: none; }
+.prediction-explanation[open] summary svg { transform: rotate(180deg); }
+
+.prediction-explanation > .panel {
+  padding: 10px 0 16px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (max-width: 620px) {
+  .prediction-field-grid,
+  .prediction-plan { grid-template-columns: 1fr; }
+  .prediction-results { gap: 16px; }
+}

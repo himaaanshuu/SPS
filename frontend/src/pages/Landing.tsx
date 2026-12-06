@@ -103,7 +103,7 @@ function HeroConsole() {
   return (
     <section className="lp-console" aria-label="Example PlacementIQ prediction">
       <div className="lp-console-top">
-        <span>Neuro-fuzzy prediction</span>
+        <span>Readiness preview</span>
         <span className="lp-chip">
           <i aria-hidden="true" />
           Sample student profile
@@ -112,15 +112,12 @@ function HeroConsole() {
 
       <div className="lp-console-body">
         <div className="lp-console-col">
-          <div className="lp-label">Placement probability</div>
+          <div className="lp-label">Estimated placement probability</div>
           <div className="lp-metric" aria-label={`${PROBABILITY} percent`}>
             {prob.toFixed(1)}
             <small>%</small>
           </div>
-          <div className="lp-trend">Up 3.2 points on academic momentum</div>
-          <p className="lp-topology">
-            Network: 15 inputs, then dense layers of 32 (ReLU), 16 and 8, ending in one sigmoid output.
-          </p>
+          <div className="lp-trend">Strongest signal · Academics</div>
         </div>
 
         <div className="lp-console-col">
@@ -144,8 +141,8 @@ function HeroConsole() {
       </div>
 
       <div className="lp-console-foot">
-        <span className="lp-rule">R1: CGPA high AND DSA strong AND projects strong → very high (μ = 0.81)</span>
-        <span>Rule fired</span>
+        <span>Suggested next step</span>
+        <strong>Practise explaining a project in a mock interview.</strong>
       </div>
     </section>
   );
@@ -266,7 +263,7 @@ export default function Landing() {
 
             <div className="lp-bar-actions">
               <Link to="/onboarding" className="lp-btn lp-btn-primary lp-btn-sm lp-header-cta">
-                Get started
+                Build my readiness profile
               </Link>
               <button
                 ref={menuBtnRef}
@@ -286,7 +283,7 @@ export default function Landing() {
             <div id="lp-menu" className="lp-menu-panel">
               <nav aria-label="Mobile">{NAV.map(renderNavLink)}</nav>
               <Link to="/onboarding" className="lp-btn lp-btn-primary" onClick={() => setMenuOpen(false)}>
-                Get started
+                Build my readiness profile
               </Link>
             </div>
           )}
@@ -321,14 +318,14 @@ export default function Landing() {
                 back, and builds a plan around the days you have left.
               </p>
               <div className="lp-hero-actions">
-                <Link to="/onboarding" className="lp-btn lp-btn-primary">
+                <Link to="/onboarding" className="lp-btn lp-btn-primary" aria-describedby="hero-note">
                   Build my readiness profile <ArrowRight size={18} aria-hidden="true" />
                 </Link>
                 <button type="button" className="lp-btn lp-btn-outline-dark" onClick={() => scrollToId("how")}>
                   See how it works
                 </button>
+                <p className="lp-hero-note" id="hero-note">Takes about five minutes. No marksheet needed to start.</p>
               </div>
-              <p className="lp-hero-note">Takes about five minutes. No marksheet needed to start.</p>
             </div>
 
             <div className="lp-rise lp-rise-late">

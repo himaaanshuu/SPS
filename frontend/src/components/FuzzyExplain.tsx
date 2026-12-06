@@ -6,7 +6,7 @@ export function FuzzyExplain({ result }: { result: PredictResult }) {
 
   return (
     <div className="panel panel-pad">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+      <div className="section-heading" style={{ marginBottom: 14 }}>
         <div>
           <h3 className="display" style={{ fontSize: 20, margin: 0 }}>
             Mamdani Fuzzy Inference Explanation

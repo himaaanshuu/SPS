@@ -195,6 +195,64 @@ h1, h2, h3, h4, .display {
   padding: 24px;
 }
 
+.page-heading, .section-heading, .page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.page-heading, .section-heading {
+  justify-content: space-between;
+}
+
+.page-heading {
+  margin-bottom: 24px;
+}
+
+.page-heading p, .secondary-text {
+  color: var(--ink-2);
+}
+
+.page-heading p {
+  margin: 4px 0 0;
+}
+
+.page-title {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.12;
+  margin: 0;
+}
+
+.section-title {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.readiness-score {
+  min-width: 0;
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+
+.readiness-number {
+  color: var(--action);
+  margin: 20px 0 14px;
+}
+
+.readiness-number span {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--ink-2);
+}
+
+.readiness-band {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  text-transform: capitalize;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -217,6 +275,11 @@ h1, h2, h3, h4, .display {
   .grid-2, .grid-3, .grid-4 {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 560px) {
+  .page { padding-inline: 16px; }
+  .panel-pad { padding: 18px; }
 }
 
 /* --- Typography Helpers --- */
@@ -275,7 +338,7 @@ h1, h2, h3, h4, .display {
 
 .btn-primary {
   background: var(--action);
-  color: #ffffff;
+  color: var(--action-ink);
 }
 
 .btn-primary:hover {
@@ -296,6 +359,16 @@ h1, h2, h3, h4, .display {
 .btn-sm {
   padding: 6px 12px;
   font-size: 12px;
+}
+
+.btn:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+:where(.page, .topbar, .bottomnav) :focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
 }
 
 /* --- Chips & Badges --- */
@@ -328,6 +401,10 @@ h1, h2, h3, h4, .display {
   color: #fca5a5;
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
+
+[data-theme="light"] .chip-ok { color: var(--action); }
+[data-theme="light"] .chip-warn,
+[data-theme="light"] .chip-crit { color: var(--ink); }
 
 .dot {
   width: 6px;

@@ -252,7 +252,7 @@
   color: var(--lp-muted-dark);
 }
 .lp-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
-.lp-hero-note { margin-top: 20px; font-size: 0.9rem; color: var(--lp-muted-dark); }
+.lp-hero-note { flex-basis: 100%; font-size: 0.9rem; color: var(--lp-muted-dark); }
 
 /* The one orchestrated page-load moment */
 .lp-rise { animation: lp-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
@@ -314,7 +314,6 @@
 .lp-metric-md { font-size: clamp(2.4rem, 5vw, 3.2rem); }
 .lp-metric-md small { font-family: var(--lp-body); font-size: 0.9rem; color: var(--lp-muted); letter-spacing: 0; }
 .lp-trend { margin-top: 8px; font-size: 0.88rem; font-weight: 700; color: var(--lp-coral-text); }
-.lp-topology { margin-top: 18px; font-size: 0.85rem; color: var(--lp-muted); line-height: 1.5; }
 
 .lp-meter { height: 10px; border-radius: 999px; background: var(--lp-cream-2); overflow: hidden; margin-top: 10px; }
 .lp-meter i {
@@ -340,9 +339,9 @@
 .lp-signal b { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
 
 .lp-console-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
   gap: 6px 16px;
   padding: 14px 22px;
   border-top: 1px solid var(--lp-line);
@@ -350,7 +349,6 @@
   font-size: 0.78rem;
   color: var(--lp-muted);
 }
-.lp-rule { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 
 /* ───────── Sections ───────── */
 .lp-section { padding: 96px 0; scroll-margin-top: 72px; }
@@ -437,6 +435,7 @@
 
 @media (max-width: 560px) {
   .lp-section { padding: 72px 0; }
+  .lp-console-foot { grid-template-columns: 1fr; }
   .lp-signal { grid-template-columns: 92px 1fr 26px; }
 }
 
